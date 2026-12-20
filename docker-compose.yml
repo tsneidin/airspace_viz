@@ -1,0 +1,8 @@
+services:
+  airspace-viz:
+    build: .
+    image: airspace-viz:latest
+    container_name: airspace-viz
+    ports:
+      - "8077:80"
+    restart: unless-stopped

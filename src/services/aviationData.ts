@@ -1,0 +1,243 @@
+import { buildSampleAirspace, SAMPLE_AIRPORTS } from '../data/sampleAirports';
+import type { Airport, AirspaceClass, AirspaceVolume, Runway } from '../types/airspace';
+
+const FAA_AIRPORTS_URL =
+  'https://services6.arcgis.com/ssFJjBXIUyZDrSYZ/arcgis/rest/services/US_Airport/FeatureServer/0/query';
+const FAA_RUNWAYS_URL =
+  'https://services6.arcgis.com/ssFJjBXIUyZDrSYZ/arcgis/rest/services/Runways/FeatureServer/0/query';
+const FAA_CLASS_AIRSPACE_URL =
+  'https://services6.arcgis.com/ssFJjBXIUyZDrSYZ/arcgis/rest/services/Class_Airspace/FeatureServer/0/query';
+const FAA_SUA_URL =
+  'https://services6.arcgis.com/ssFJjBXIUyZDrSYZ/arcgis/rest/services/Special_Use_Airspace/FeatureServer/0/query';
+
+function parseAltFt(val: unknown, uom: unknown, fallbackFt: number): number {
+  if (typeof val === 'number' && !Number.isNaN(val)) {
+    return uom === 'FL' ? val * 100 : val;
+  }
+  if (typeof val === 'string') {
+    const trimmed = val.trim().toUpperCase();
+    if (trimmed === 'SFC' || trimmed === 'GND' || trimmed === 'SURFACE') return 0;
+    if (trimmed.startsWith('FL')) {
+      const fl = Number.parseFloat(trimmed.slice(2));
+      if (!Number.isNaN(fl)) return fl * 100;
+    }
+    const num = Number.parseFloat(trimmed);
+    if (!Number.isNaN(num)) return uom === 'FL' ? num * 100 : num;
+  }
+  return fallbackFt;
+}
+
+function mapFaaClass(rawClass: unknown, typeCode: unknown): AirspaceClass | null {
+  const cls = String(rawClass ?? '').toUpperCase().trim();
+  const typ = String(typeCode ?? '').toUpperCase().trim();
+  if (cls === 'B' || cls === 'CLASS B') return 'B';
+  if (cls === 'C' || cls === 'CLASS C') return 'C';
+  if (cls === 'D' || cls === 'CLASS D') return 'D';
+  if (cls === 'E' || cls === 'CLASS E') return 'E';
+  if (typ === 'R' || typ.includes('RESTRICTED')) return 'RESTRICTED';
+  if (typ === 'P' || typ.includes('PROHIBITED')) return 'PROHIBITED';
+  if (typ === 'MOA') return 'MOA';
+  if (typ === 'W' || typ.includes('WARNING')) return 'WARNING';
+  if (typ.includes('TFR')) return 'TFR';
+  return null;
+}
+
+function extractRings(geometry: {
+  type?: string;
+  coordinates?: unknown;
+}): [number, number][][] {
+  if (!geometry || !geometry.coordinates) return [];
+  if (geometry.type === 'Polygon') {
+    const coords = geometry.coordinates as [number, number][][];
+    return coords[0] ? [coords[0]] : [];
+  }
+  if (geometry.type === 'MultiPolygon') {
+    const polys = geometry.coordinates as [number, number][][][];
+    return polys.map((p) => p[0]).filter(Boolean);
+  }
+  return [];
+}
+
+export async function searchAirports(query: string): Promise<Airport[]> {
+  const q = query.trim().toUpperCase();
+  const localMatches = SAMPLE_AIRPORTS.filter(
+    (a) =>
+      !q ||
+      a.icao.includes(q) ||
+      (a.iata && a.iata.includes(q)) ||
+      a.name.toUpperCase().includes(q) ||
+      a.city.toUpperCase().includes(q)
+  );
+
+  if (q.length < 3) return localMatches;
+
+  try {
+    const safeQ = q.replace(/'/g, '');
+    const where = `IDENT LIKE '%${safeQ}%' OR ICAO_ID LIKE '%${safeQ}%' OR NAME LIKE '%${safeQ}%'`;
+    const params = new URLSearchParams({
+      where,
+      outFields: 'IDENT,ICAO_ID,NAME,SERVCITY,STATE,ELEVATION',
+      returnGeometry: 'true',
+      outSR: '4326',
+      resultRecordCount: '10',
+      f: 'geojson',
+    });
+    const res = await fetch(`${FAA_AIRPORTS_URL}?${params}`, {
+      signal: AbortSignal.timeout(4500),
+    });
+    if (!res.ok) return localMatches;
+    const data = await res.json();
+    const remote: Airport[] = [];
+    for (const feat of data.features ?? []) {
+      const p = feat.properties ?? {};
+      const coords = feat.geometry?.coordinates;
+      if (!Array.isArray(coords) || coords.length < 2) continue;
+      const icao = String(p.ICAO_ID || p.IDENT || '').toUpperCase();
+      if (!icao || localMatches.some((m) => m.icao === icao)) continue;
+      remote.push({
+        icao,
+        iata: p.IDENT ? String(p.IDENT).toUpperCase() : undefined,
+        name: String(p.NAME || icao),
+        city: [p.SERVCITY, p.STATE].filter(Boolean).join(', ') || 'United States',
+        lat: Number(coords[1]),
+        lon: Number(coords[0]),
+        elevationFt: Number(p.ELEVATION) || 0,
+        runways: [],
+      });
+    }
+    return [...localMatches, ...remote].slice(0, 12);
+  } catch {
+    return localMatches;
+  }
+}
+
+export async function fetchRunwaysForAirport(airport: Airport): Promise<Runway[]> {
+  if (airport.runways.length > 0) return airport.runways;
+  try {
+    const ident = (airport.iata || airport.icao).replace(/'/g, '');
+    const params = new URLSearchParams({
+      where: `AIRPORT_ID='${ident}' OR DESIGNATOR LIKE '${ident}%'`,
+      outFields: 'DESIGNATOR,LENGTH,WIDTH',
+      returnGeometry: 'true',
+      outSR: '4326',
+      resultRecordCount: '12',
+      f: 'geojson',
+    });
+    const res = await fetch(`${FAA_RUNWAYS_URL}?${params}`, {
+      signal: AbortSignal.timeout(4000),
+    });
+    if (!res.ok) return [];
+    const data = await res.json();
+    const runways: Runway[] = [];
+    for (const feat of data.features ?? []) {
+      const p = feat.properties ?? {};
+      const id = String(p.DESIGNATOR || 'RWY');
+      const numMatch = id.match(/^(\d{1,2})/);
+      const headingDeg = numMatch ? Number.parseInt(numMatch[1], 10) * 10 : 90;
+      runways.push({
+        id,
+        headingDeg,
+        lengthFt: Number(p.LENGTH) || 8000,
+        widthFt: Number(p.WIDTH) || 150,
+      });
+    }
+    return runways;
+  } catch {
+    return [];
+  }
+}
+
+export async function fetchAirspaceForAirport(
+  airport: Airport,
+  radiusNm = 35,
+  preferLive = true
+): Promise<{ volumes: AirspaceVolume[]; sourceLabel: string }> {
+  if (!preferLive) {
+    return {
+      volumes: buildSampleAirspace(airport),
+      sourceLabel: 'Built-in Sample',
+    };
+  }
+
+  const dLat = radiusNm / 60;
+  const dLon = radiusNm / (60 * Math.max(0.15, Math.cos((airport.lat * Math.PI) / 180)));
+  const bbox = `${airport.lon - dLon},${airport.lat - dLat},${airport.lon + dLon},${airport.lat + dLat}`;
+
+  const commonParams = {
+    geometry: bbox,
+    geometryType: 'esriGeometryEnvelope',
+    inSR: '4326',
+    spatialRel: 'esriSpatialRelIntersects',
+    outSR: '4326',
+    returnGeometry: 'true',
+    resultRecordCount: '120',
+    f: 'geojson',
+  };
+
+  try {
+    const [classRes, suaRes] = await Promise.all([
+      fetch(
+        `${FAA_CLASS_AIRSPACE_URL}?${new URLSearchParams({
+          ...commonParams,
+          outFields: 'NAME,CLASS,LOWER_VAL,UPPER_VAL,LOWER_UOM,UPPER_UOM,LOWER_CODE,UPPER_CODE',
+        })}`,
+        { signal: AbortSignal.timeout(6000) }
+      ),
+      fetch(
+        `${FAA_SUA_URL}?${new URLSearchParams({
+          ...commonParams,
+          outFields: 'NAME,TYPE_CODE,LOWER_VAL,UPPER_VAL,LOWER_UOM,UPPER_UOM',
+        })}`,
+        { signal: AbortSignal.timeout(6000) }
+      ).catch(() => null),
+    ]);
+
+    if (!classRes.ok) {
+      throw new Error(`FAA status ${classRes.status}`);
+    }
+
+    const classJson = await classRes.json();
+    const suaJson = suaRes && suaRes.ok ? await suaRes.json() : { features: [] };
+    const volumes: AirspaceVolume[] = [];
+
+    const parseFeatures = (features: any[], isSua: boolean) => {
+      features.forEach((feat, idx) => {
+        const p = feat.properties ?? {};
+        const cls = mapFaaClass(p.CLASS, p.TYPE_CODE);
+        if (!cls) return;
+        const floorFt = parseAltFt(p.LOWER_VAL, p.LOWER_UOM, airport.elevationFt);
+        let ceilingFt = parseAltFt(p.UPPER_VAL, p.UPPER_UOM, 18000);
+        if (ceilingFt <= floorFt) ceilingFt = floorFt + 2000;
+        const rings = extractRings(feat.geometry);
+        rings.forEach((ring, rIdx) => {
+          if (ring.length < 3) return;
+          volumes.push({
+            id: `${isSua ? 'SUA' : 'CLS'}-${cls}-${idx}-${rIdx}`,
+            name: String(p.NAME || `Class ${cls}`),
+            airspaceClass: cls,
+            floorFt,
+            ceilingFt,
+            floorLabel: floorFt === 0 ? 'SFC' : `${Math.round(floorFt).toLocaleString()}'`,
+            ceilingLabel: `${Math.round(ceilingFt).toLocaleString()}'`,
+            polygon: ring,
+            source: 'FAA',
+          });
+        });
+      });
+    };
+
+    parseFeatures(classJson.features ?? [], false);
+    parseFeatures(suaJson.features ?? [], true);
+
+    if (volumes.length > 0) {
+      return { volumes, sourceLabel: 'FAA Live NASR' };
+    }
+  } catch {
+    // Fall back gracefully to built-in sample
+  }
+
+  return {
+    volumes: buildSampleAirspace(airport),
+    sourceLabel: 'Built-in Sample (Offline Fallback)',
+  };
+}
