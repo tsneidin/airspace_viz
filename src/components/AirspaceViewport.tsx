@@ -20,6 +20,7 @@ interface AirspaceViewportProps {
   conflictIds: Set<string>;
   excursions: AirspaceExcursion[];
   visibility: LayerVisibility;
+  disregardMoa: boolean;
   basemap: BasemapType;
   verticalExaggeration: number;
   navMode: 'orbit' | 'pan';
@@ -111,6 +112,7 @@ export function AirspaceViewport({
   conflictIds,
   excursions,
   visibility,
+  disregardMoa,
   basemap,
   verticalExaggeration,
   navMode,
@@ -563,14 +565,15 @@ export function AirspaceViewport({
       });
       geo.rotateX(-Math.PI / 2);
 
-      const isConflict = conflictIds.has(vol.id);
+      const isDisregardedMoa = disregardMoa && vol.airspaceClass === 'MOA';
+      const isConflict = conflictIds.has(vol.id) && !isDisregardedMoa;
       const isSelected = selectedAirspaceId === vol.id;
       const baseColor = AIRSPACE_COLORS[vol.airspaceClass];
 
       const mat = new THREE.MeshPhongMaterial({
         color: isConflict ? '#fb7185' : baseColor,
         transparent: true,
-        opacity: isSelected ? 0.42 : isConflict ? 0.34 : 0.17,
+        opacity: isDisregardedMoa ? 0.05 : isSelected ? 0.42 : isConflict ? 0.34 : 0.17,
         side: THREE.DoubleSide,
         depthWrite: false,
       });
@@ -591,7 +594,7 @@ export function AirspaceViewport({
       wireframe.position.y = floorY;
       group.add(wireframe);
     }
-  }, [airspaces, airport, visibility, verticalExaggeration, conflictIds, selectedAirspaceId]);
+  }, [airspaces, airport, visibility, disregardMoa, verticalExaggeration, conflictIds, selectedAirspaceId]);
 
   // Flight path + waypoints + altitude curtain
   useEffect(() => {
