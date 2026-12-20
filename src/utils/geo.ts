@@ -1,5 +1,6 @@
 import type {
   AirspaceConflict,
+  AirspaceExcursion,
   AirspaceVolume,
   RouteSample,
   Waypoint,
@@ -155,10 +156,11 @@ export function analyzeFlightConflicts(
 ): {
   totalDistNm: number;
   conflicts: AirspaceConflict[];
+  excursions: AirspaceExcursion[];
   samples: RouteSample[];
 } {
   if (waypoints.length < 2) {
-    return { totalDistNm: 0, conflicts: [], samples: [] };
+    return { totalDistNm: 0, conflicts: [], excursions: [], samples: [] };
   }
 
   const samples: RouteSample[] = [];
@@ -195,11 +197,26 @@ export function analyzeFlightConflicts(
 
   const conflictMap = new Map<string, AirspaceConflict>();
   const volMap = new Map(airspaces.map((v) => [v.id, v]));
+  const excursions: AirspaceExcursion[] = [];
+  let prevActive = new Set<string>();
 
   for (const sample of samples) {
+    const currActive = new Set(sample.activeAirspaceIds);
     for (const id of sample.activeAirspaceIds) {
       const vol = volMap.get(id);
       if (!vol) continue;
+      if (!prevActive.has(id)) {
+        excursions.push({
+          id: `${id}-exc-${excursions.length}`,
+          airspaceId: id,
+          airspaceName: vol.name,
+          airspaceClass: vol.airspaceClass,
+          distNm: sample.distNm,
+          lat: sample.lat,
+          lon: sample.lon,
+          altFt: sample.altFt,
+        });
+      }
       const existing = conflictMap.get(id);
       if (!existing) {
         conflictMap.set(id, {
@@ -219,11 +236,13 @@ export function analyzeFlightConflicts(
         existing.maxAltFt = Math.max(existing.maxAltFt, sample.altFt);
       }
     }
+    prevActive = currActive;
   }
 
   return {
     totalDistNm: cumulativeDist,
     conflicts: Array.from(conflictMap.values()),
+    excursions,
     samples,
   };
 }

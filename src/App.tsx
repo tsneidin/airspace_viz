@@ -2,9 +2,11 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   Compass,
+  Hand,
   Layers,
   MapPin,
   Navigation,
+  Orbit,
   Pause,
   Plane,
   Play,
@@ -46,6 +48,7 @@ export default function App() {
     buildSampleFlightPlan(SAMPLE_AIRPORTS[0])
   );
   const [plotMode, setPlotMode] = useState<boolean>(false);
+  const [navMode, setNavMode] = useState<'orbit' | 'pan'>('orbit');
   const [plotAltFt, setPlotAltFt] = useState<number>(4500);
   const [verticalExaggeration, setVerticalExaggeration] = useState<number>(4);
   const [selectedAirspace, setSelectedAirspace] = useState<AirspaceVolume | null>(null);
@@ -126,7 +129,7 @@ export default function App() {
     return () => cancelAnimationFrame(rafId);
   }, [isPlaying, waypoints.length]);
 
-  const { totalDistNm, conflicts, samples } = useMemo(
+  const { totalDistNm, conflicts, excursions, samples } = useMemo(
     () => analyzeFlightConflicts(waypoints, airspaces),
     [waypoints, airspaces]
   );
@@ -243,6 +246,41 @@ export default function App() {
           >
             {loadingAirspace ? 'Loading...' : dataSourceLabel}
           </button>
+
+          <div className="flex items-center gap-1 rounded-md border border-slate-800 bg-slate-900 p-0.5">
+            <button
+              type="button"
+              onClick={() => {
+                setNavMode('orbit');
+                setPlotMode(false);
+              }}
+              className={`flex items-center gap-1 rounded px-2 py-1 text-[11px] font-medium transition ${
+                navMode === 'orbit' && !plotMode
+                  ? 'bg-sky-500/25 text-sky-300'
+                  : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+              }`}
+              title="Left-drag orbits the 3D view"
+            >
+              <Orbit className="h-3.5 w-3.5" />
+              Orbit
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setNavMode('pan');
+                setPlotMode(false);
+              }}
+              className={`flex items-center gap-1 rounded px-2 py-1 text-[11px] font-medium transition ${
+                navMode === 'pan' && !plotMode
+                  ? 'bg-sky-500/25 text-sky-300'
+                  : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+              }`}
+              title="Left-drag pans horizontally across the map"
+            >
+              <Hand className="h-3.5 w-3.5" />
+              Pan
+            </button>
+          </div>
 
           <div className="flex items-center gap-1 rounded-md border border-slate-800 bg-slate-900 p-0.5">
             {(['3d', 'top', 'side'] as const).map((preset) => (
@@ -376,8 +414,8 @@ export default function App() {
           <div className="mt-auto rounded-lg border border-slate-800 bg-slate-900/60 p-2.5 text-[11px] text-slate-400">
             <div className="font-semibold text-slate-300">Controls</div>
             <ul className="mt-1 space-y-0.5">
-              <li>• Left-drag: Orbit 3D view</li>
-              <li>• Right-drag: Pan</li>
+              <li>• Left-drag: {navMode === 'pan' ? 'Pan map' : 'Orbit 3D view'}</li>
+              <li>• Right-drag: {navMode === 'pan' ? 'Orbit 3D view' : 'Pan map'}</li>
               <li>• Scroll: Zoom</li>
               <li>• Shift+Click (or Plot Mode): Add waypoint</li>
             </ul>
@@ -392,9 +430,11 @@ export default function App() {
               airspaces={airspaces}
               waypoints={waypoints}
               conflictIds={conflictIds}
+              excursions={excursions}
               visibility={visibility}
               basemap={basemap}
               verticalExaggeration={verticalExaggeration}
+              navMode={navMode}
               plotMode={plotMode}
               plotAltFt={plotAltFt}
               selectedAirspaceId={selectedAirspace?.id ?? null}
@@ -409,6 +449,7 @@ export default function App() {
             waypoints={waypoints}
             samples={samples}
             conflicts={conflicts}
+            excursions={excursions}
             totalDistNm={totalDistNm}
             playbackProgress={playbackProgress}
             elevationFt={airport.elevationFt}

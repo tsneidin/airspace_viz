@@ -61,6 +61,17 @@ export interface AirspaceConflict {
   maxAltFt: number;
 }
 
+export interface AirspaceExcursion {
+  id: string;
+  airspaceId: string;
+  airspaceName: string;
+  airspaceClass: AirspaceClass;
+  distNm: number;
+  lat: number;
+  lon: number;
+  altFt: number;
+}
+
 export interface RouteSample {
   distNm: number;
   lat: number;

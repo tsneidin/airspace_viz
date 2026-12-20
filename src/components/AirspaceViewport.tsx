@@ -5,6 +5,7 @@ import { loadGroundMapAndTerrain } from '../services/mapTerrain';
 import {
   AIRSPACE_COLORS,
   type Airport,
+  type AirspaceExcursion,
   type AirspaceVolume,
   type BasemapType,
   type LayerVisibility,
@@ -17,9 +18,11 @@ interface AirspaceViewportProps {
   airspaces: AirspaceVolume[];
   waypoints: Waypoint[];
   conflictIds: Set<string>;
+  excursions: AirspaceExcursion[];
   visibility: LayerVisibility;
   basemap: BasemapType;
   verticalExaggeration: number;
+  navMode: 'orbit' | 'pan';
   plotMode: boolean;
   plotAltFt: number;
   selectedAirspaceId: string | null;
@@ -66,14 +69,51 @@ function makeTextSprite(text: string, color = '#94a3b8', scale = 2.6): THREE.Spr
   return sprite;
 }
 
+function makeRedXSprite(scale = 2.1): THREE.Sprite {
+  const canvas = document.createElement('canvas');
+  canvas.width = 128;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d')!;
+  ctx.beginPath();
+  ctx.arc(64, 64, 48, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+  ctx.fill();
+  ctx.lineWidth = 8;
+  ctx.strokeStyle = '#ef4444';
+  ctx.stroke();
+
+  ctx.strokeStyle = '#ff2d2d';
+  ctx.lineWidth = 18;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(36, 36);
+  ctx.lineTo(92, 92);
+  ctx.moveTo(92, 36);
+  ctx.lineTo(36, 92);
+  ctx.stroke();
+
+  const texture = new THREE.CanvasTexture(canvas);
+  const mat = new THREE.SpriteMaterial({
+    map: texture,
+    transparent: true,
+    depthTest: false,
+  });
+  const sprite = new THREE.Sprite(mat);
+  sprite.scale.set(scale, scale, 1);
+  sprite.renderOrder = 20;
+  return sprite;
+}
+
 export function AirspaceViewport({
   airport,
   airspaces,
   waypoints,
   conflictIds,
+  excursions,
   visibility,
   basemap,
   verticalExaggeration,
+  navMode,
   plotMode,
   plotAltFt,
   selectedAirspaceId,
@@ -147,6 +187,9 @@ export function AirspaceViewport({
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
     controls.dampingFactor = 0.07;
+    controls.enablePan = true;
+    controls.screenSpacePanning = false;
+    controls.panSpeed = 1.2;
     controls.maxPolarAngle = Math.PI * 0.495;
     controls.minDistance = 4;
     controls.maxDistance = 170;
@@ -345,6 +388,19 @@ export function AirspaceViewport({
       }
     };
   }, []);
+
+  // Toggle Orbit vs Pan mouse button behavior
+  useEffect(() => {
+    const ctrl = controlsRef.current;
+    if (!ctrl) return;
+    if (navMode === 'pan') {
+      ctrl.mouseButtons.LEFT = THREE.MOUSE.PAN;
+      ctrl.mouseButtons.RIGHT = THREE.MOUSE.ROTATE;
+    } else {
+      ctrl.mouseButtons.LEFT = THREE.MOUSE.ROTATE;
+      ctrl.mouseButtons.RIGHT = THREE.MOUSE.PAN;
+    }
+  }, [navMode]);
 
   // Camera presets
   useEffect(() => {
@@ -598,7 +654,27 @@ export function AirspaceViewport({
         )
       );
     }
-  }, [waypoints, airport, verticalExaggeration]);
+
+    // Red X markers where each excursion begins
+    for (const exc of excursions) {
+      const { xNm, zNm } = latLonToNm(exc.lat, exc.lon, airport.lat, airport.lon);
+      const y = ftToNm(exc.altFt) * verticalExaggeration;
+      const xSprite = makeRedXSprite(2.1);
+      xSprite.position.set(xNm, y, zNm);
+      group.add(xSprite);
+
+      const dropGeo = new THREE.BufferGeometry().setFromPoints([
+        new THREE.Vector3(xNm, 0.08, zNm),
+        new THREE.Vector3(xNm, y, zNm),
+      ]);
+      group.add(
+        new THREE.Line(
+          dropGeo,
+          new THREE.LineBasicMaterial({ color: '#ef4444', transparent: true, opacity: 0.7 })
+        )
+      );
+    }
+  }, [waypoints, excursions, airport, verticalExaggeration]);
 
   // Update animated aircraft position along route
   useEffect(() => {
