@@ -6,6 +6,7 @@ import {
   AIRSPACE_COLORS,
   type Airport,
   type AirspaceVolume,
+  type BasemapType,
   type LayerVisibility,
   type Waypoint,
 } from '../types/airspace';
@@ -17,6 +18,7 @@ interface AirspaceViewportProps {
   waypoints: Waypoint[];
   conflictIds: Set<string>;
   visibility: LayerVisibility;
+  basemap: BasemapType;
   verticalExaggeration: number;
   plotMode: boolean;
   plotAltFt: number;
@@ -70,6 +72,7 @@ export function AirspaceViewport({
   waypoints,
   conflictIds,
   visibility,
+  basemap,
   verticalExaggeration,
   plotMode,
   plotAltFt,
@@ -370,6 +373,7 @@ export function AirspaceViewport({
         airport.lat,
         airport.lon,
         visibility.mapTiles,
+        basemap,
         visibility.terrain
       );
       if (cancelled) return;
@@ -471,7 +475,7 @@ export function AirspaceViewport({
     return () => {
       cancelled = true;
     };
-  }, [airport, visibility.mapTiles, visibility.terrain, visibility.rings, visibility.runways, verticalExaggeration]);
+  }, [airport, visibility.mapTiles, basemap, visibility.terrain, visibility.rings, visibility.runways, verticalExaggeration]);
 
   // 3D Airspace volumes
   useEffect(() => {

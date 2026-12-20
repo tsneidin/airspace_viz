@@ -69,6 +69,8 @@ export interface RouteSample {
   activeAirspaceIds: string[];
 }
 
+export type BasemapType = 'vfrmap' | 'osm' | 'dark';
+
 export interface LayerVisibility {
   classB: boolean;
   classC: boolean;

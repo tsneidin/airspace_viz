@@ -25,6 +25,7 @@ import {
   AIRSPACE_LABELS,
   type Airport,
   type AirspaceVolume,
+  type BasemapType,
   type LayerVisibility,
   type Waypoint,
 } from './types/airspace';
@@ -56,6 +57,7 @@ export default function App() {
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
   const [playbackProgress, setPlaybackProgress] = useState<number>(0);
 
+  const [basemap, setBasemap] = useState<BasemapType>('vfrmap');
   const [visibility, setVisibility] = useState<LayerVisibility>({
     classB: true,
     classC: true,
@@ -314,6 +316,31 @@ export default function App() {
                 </label>
               ))}
             </div>
+            <div className="mt-2.5">
+              <div className="mb-1 text-[11px] font-medium text-slate-400">Basemap</div>
+              <div className="flex gap-1 rounded-md border border-slate-800 bg-slate-900 p-0.5">
+                {(
+                  [
+                    ['vfrmap', 'VFRMap'],
+                    ['osm', 'OSM'],
+                    ['dark', 'Dark'],
+                  ] as [BasemapType, string][]
+                ).map(([id, label]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => setBasemap(id)}
+                    className={`flex-1 rounded px-1.5 py-1 text-[11px] font-medium transition ${
+                      basemap === id
+                        ? 'bg-sky-500/25 text-sky-300'
+                        : 'text-slate-400 hover:bg-slate-800 hover:text-slate-200'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
           </div>
 
           {selectedAirspace && (
@@ -366,6 +393,7 @@ export default function App() {
               waypoints={waypoints}
               conflictIds={conflictIds}
               visibility={visibility}
+              basemap={basemap}
               verticalExaggeration={verticalExaggeration}
               plotMode={plotMode}
               plotAltFt={plotAltFt}

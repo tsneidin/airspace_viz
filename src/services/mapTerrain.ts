@@ -1,4 +1,29 @@
 import * as THREE from 'three';
+import type { BasemapType } from '../types/airspace';
+
+let cachedVfrCycle: string | null = null;
+const FALLBACK_VFR_CYCLE = '20261224';
+
+async function getVfrMapCycle(): Promise<string> {
+  if (cachedVfrCycle) return cachedVfrCycle;
+  try {
+    const res = await fetch('/vfrmap/js/map.js?8', {
+      signal: AbortSignal.timeout(4000),
+    });
+    if (res.ok) {
+      const text = await res.text();
+      const match = text.match(/var\s+f='(\d{8})'/);
+      if (match?.[1]) {
+        cachedVfrCycle = match[1];
+        return cachedVfrCycle;
+      }
+    }
+  } catch {
+    // Fall back to known cycle
+  }
+  cachedVfrCycle = FALLBACK_VFR_CYCLE;
+  return cachedVfrCycle;
+}
 
 function lonLatToTile(lon: number, lat: number, zoom: number) {
   const n = 2 ** zoom;
@@ -52,7 +77,7 @@ function loadImage(url: string): Promise<HTMLImageElement | null> {
   return new Promise((resolve) => {
     const img = new Image();
     img.crossOrigin = 'anonymous';
-    const timer = window.setTimeout(() => resolve(null), 5000);
+    const timer = window.setTimeout(() => resolve(null), 6000);
     img.onload = () => {
       window.clearTimeout(timer);
       resolve(img);
@@ -65,14 +90,32 @@ function loadImage(url: string): Promise<HTMLImageElement | null> {
   });
 }
 
+function buildTileUrl(
+  basemap: BasemapType,
+  zoom: number,
+  tx: number,
+  ty: number,
+  vfrCycle: string
+): string {
+  if (basemap === 'vfrmap') {
+    const tmsY = (1 << zoom) - 1 - ty;
+    return `/vfrmap/${vfrCycle}/tiles/vfrc/${zoom}/${tmsY}/${tx}.jpg`;
+  }
+  if (basemap === 'osm') {
+    return `https://tile.openstreetmap.org/${zoom}/${tx}/${ty}.png`;
+  }
+  return `https://basemaps.cartocdn.com/dark_all/${zoom}/${tx}/${ty}.png`;
+}
+
 export async function loadGroundMapAndTerrain(
   centerLat: number,
   centerLon: number,
   loadTiles: boolean,
+  basemap: BasemapType,
   loadTerrain: boolean
 ): Promise<GroundMapResult> {
   const zoom = 9;
-  const gridTiles = 3; // 3x3 tiles (~90 NM across at mid-latitudes)
+  const gridTiles = 3;
   const tileSize = 256;
   const canvasSize = gridTiles * tileSize;
 
@@ -90,12 +133,13 @@ export async function loadGroundMapAndTerrain(
   drawFallbackGrid(ctx, canvasSize);
 
   if (loadTiles) {
+    const vfrCycle = basemap === 'vfrmap' ? await getVfrMapCycle() : FALLBACK_VFR_CYCLE;
     const tilePromises: Promise<void>[] = [];
     for (let dx = 0; dx < gridTiles; dx++) {
       for (let dy = 0; dy < gridTiles; dy++) {
         const tx = startTx + dx;
         const ty = startTy + dy;
-        const url = `https://basemaps.cartocdn.com/dark_all/${zoom}/${tx}/${ty}.png`;
+        const url = buildTileUrl(basemap, zoom, tx, ty, vfrCycle);
         tilePromises.push(
           loadImage(url).then((img) => {
             if (img) {
