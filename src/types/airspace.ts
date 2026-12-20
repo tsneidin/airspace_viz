@@ -87,7 +87,10 @@ export interface LayerVisibility {
   classC: boolean;
   classD: boolean;
   classE: boolean;
-  sua: boolean;
+  moa: boolean;
+  restricted: boolean;
+  prohibited: boolean;
+  warning: boolean;
   tfr: boolean;
   terrain: boolean;
   mapTiles: boolean;

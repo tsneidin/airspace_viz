@@ -38,8 +38,11 @@ function isAirspaceVisible(cls: AirspaceVolume['airspaceClass'], vis: LayerVisib
   if (cls === 'C') return vis.classC;
   if (cls === 'D') return vis.classD;
   if (cls === 'E') return vis.classE;
-  if (cls === 'TFR') return vis.tfr;
-  return vis.sua;
+  if (cls === 'MOA') return vis.moa;
+  if (cls === 'RESTRICTED') return vis.restricted;
+  if (cls === 'PROHIBITED') return vis.prohibited;
+  if (cls === 'WARNING') return vis.warning;
+  return vis.tfr;
 }
 
 function makeTextSprite(text: string, color = '#94a3b8', scale = 2.6): THREE.Sprite {
