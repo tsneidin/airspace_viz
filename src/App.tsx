@@ -696,6 +696,14 @@ export default function App() {
                       {Math.round(c.floorFt).toLocaleString()}&apos;–
                       {Math.round(c.ceilingFt).toLocaleString()}&apos;
                     </div>
+                    {(c.controllingAgency || c.frequency) && (
+                      <div className="mt-1 flex items-center justify-between gap-2 text-[10px] text-sky-300">
+                        <span className="truncate">{c.controllingAgency ?? 'ATC'}</span>
+                        <span className="shrink-0 font-mono text-amber-300">
+                          {c.frequency ?? 'See Chart'}
+                        </span>
+                      </div>
+                    )}
                   </div>
                 ))
               )}

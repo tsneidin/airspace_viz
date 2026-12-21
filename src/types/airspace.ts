@@ -39,6 +39,8 @@ export interface AirspaceVolume {
   ceilingLabel: string;
   polygon: [number, number][]; // [lon, lat]
   source: 'FAA' | 'OpenAIP' | 'Sample';
+  controllingAgency?: string;
+  frequency?: string;
 }
 
 export interface Waypoint {
@@ -59,6 +61,8 @@ export interface AirspaceConflict {
   exitDistNm: number;
   minAltFt: number;
   maxAltFt: number;
+  controllingAgency?: string;
+  frequency?: string;
 }
 
 export interface AirspaceExcursion {

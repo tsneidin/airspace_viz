@@ -147,6 +147,21 @@ export async function fetchRunwaysForAirport(airport: Airport): Promise<Runway[]
   }
 }
 
+const KNOWN_APPROACH_FREQS: Record<string, string> = {
+  KORD: '119.0 / 125.0 MHz',
+  KDEN: '120.35 / 128.25 MHz',
+  KLAX: '124.3 / 125.2 MHz',
+  KJFK: '125.7 / 132.4 MHz',
+  KSFO: '120.9 / 134.5 MHz',
+  KSEA: '120.1 / 125.6 MHz',
+  KATL: '126.9 / 127.9 MHz',
+  KDFW: '119.87 / 124.3 MHz',
+  KBOS: '120.6 / 127.2 MHz',
+  KMIA: '119.45 / 124.85 MHz',
+  KPHX: '120.7 / 124.1 MHz',
+  KLAS: '118.4 / 125.0 MHz',
+};
+
 export async function fetchAirspaceForAirport(
   airport: Airport,
   radiusNm = 35,
@@ -186,7 +201,7 @@ export async function fetchAirspaceForAirport(
       fetch(
         `${FAA_SUA_URL}?${new URLSearchParams({
           ...commonParams,
-          outFields: 'NAME,TYPE_CODE,LOWER_VAL,UPPER_VAL,LOWER_UOM,UPPER_UOM',
+          outFields: 'NAME,TYPE_CODE,LOWER_VAL,UPPER_VAL,LOWER_UOM,UPPER_UOM,CONT_AGENT',
         })}`,
         { signal: AbortSignal.timeout(6000) }
       ).catch(() => null),
@@ -208,12 +223,22 @@ export async function fetchAirspaceForAirport(
         const floorFt = parseAltFt(p.LOWER_VAL, p.LOWER_UOM, airport.elevationFt);
         let ceilingFt = parseAltFt(p.UPPER_VAL, p.UPPER_UOM, 18000);
         if (ceilingFt <= floorFt) ceilingFt = floorFt + 2000;
+        const name = String(p.NAME || `Class ${cls}`);
+        const controllingAgency = isSua
+          ? String(p.CONT_AGENT || 'ARTCC Center').trim()
+          : cls === 'D'
+            ? `${name} Tower`
+            : `${name} Approach`;
+        const frequency =
+          !isSua && (cls === 'B' || cls === 'C') && name.toUpperCase().includes(airport.icao.slice(1))
+            ? KNOWN_APPROACH_FREQS[airport.icao] ?? 'See Chart Supplement'
+            : 'See Sectional / Chart Supp.';
         const rings = extractRings(feat.geometry);
         rings.forEach((ring, rIdx) => {
           if (ring.length < 3) return;
           volumes.push({
             id: `${isSua ? 'SUA' : 'CLS'}-${cls}-${idx}-${rIdx}`,
-            name: String(p.NAME || `Class ${cls}`),
+            name,
             airspaceClass: cls,
             floorFt,
             ceilingFt,
@@ -221,6 +246,8 @@ export async function fetchAirspaceForAirport(
             ceilingLabel: `${Math.round(ceilingFt).toLocaleString()}'`,
             polygon: ring,
             source: 'FAA',
+            controllingAgency,
+            frequency,
           });
         });
       });

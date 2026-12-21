@@ -97,10 +97,25 @@ export const SAMPLE_AIRPORTS: Airport[] = [
   },
 ];
 
+const AIRPORT_COMMS: Record<string, { app: string; appFreq: string; twr: string; twrFreq: string }> = {
+  KORD: { app: 'Chicago Approach', appFreq: '119.0 / 125.0 MHz', twr: "O'Hare Tower", twrFreq: '120.75 MHz' },
+  KDEN: { app: 'Denver Approach', appFreq: '120.35 / 128.25 MHz', twr: 'Denver Tower', twrFreq: '132.35 MHz' },
+  KLAX: { app: 'SoCal Approach', appFreq: '124.3 / 125.2 MHz', twr: 'LAX Tower', twrFreq: '120.95 MHz' },
+  KJFK: { app: 'New York Approach', appFreq: '125.7 / 132.4 MHz', twr: 'Kennedy Tower', twrFreq: '119.1 MHz' },
+  KSFO: { app: 'NorCal Approach', appFreq: '120.9 / 134.5 MHz', twr: 'San Francisco Tower', twrFreq: '120.5 MHz' },
+  KSEA: { app: 'Seattle Approach', appFreq: '120.1 / 125.6 MHz', twr: 'Seattle Tower', twrFreq: '119.9 MHz' },
+};
+
 export function buildSampleAirspace(airport: Airport): AirspaceVolume[] {
   const { lat, lon, elevationFt, icao } = airport;
   const base = Math.round(elevationFt / 100) * 100;
   const topB = Math.max(10000, base + 7000);
+  const comms = AIRPORT_COMMS[icao] ?? {
+    app: `${icao} Approach`,
+    appFreq: 'Check Sectional',
+    twr: `${icao} Tower`,
+    twrFreq: 'Check Chart Supplement',
+  };
 
   const volumes: AirspaceVolume[] = [
     {
@@ -113,6 +128,8 @@ export function buildSampleAirspace(airport: Airport): AirspaceVolume[] {
       ceilingLabel: `${topB.toLocaleString()}'`,
       polygon: circlePolygon(lat, lon, 5, 48),
       source: 'Sample',
+      controllingAgency: comms.twr,
+      frequency: comms.twrFreq,
     },
     {
       id: `${icao}-B-INNER`,
@@ -124,6 +141,8 @@ export function buildSampleAirspace(airport: Airport): AirspaceVolume[] {
       ceilingLabel: `${topB.toLocaleString()}'`,
       polygon: sectorRingPolygon(lat, lon, 5, 10, 0, 360, 48),
       source: 'Sample',
+      controllingAgency: comms.app,
+      frequency: comms.appFreq,
     },
     {
       id: `${icao}-B-MID-E`,
@@ -135,6 +154,8 @@ export function buildSampleAirspace(airport: Airport): AirspaceVolume[] {
       ceilingLabel: `${topB.toLocaleString()}'`,
       polygon: sectorRingPolygon(lat, lon, 10, 20, 30, 150, 24),
       source: 'Sample',
+      controllingAgency: comms.app,
+      frequency: comms.appFreq,
     },
     {
       id: `${icao}-B-MID-W`,
@@ -146,6 +167,8 @@ export function buildSampleAirspace(airport: Airport): AirspaceVolume[] {
       ceilingLabel: `${topB.toLocaleString()}'`,
       polygon: sectorRingPolygon(lat, lon, 10, 20, 210, 330, 24),
       source: 'Sample',
+      controllingAgency: comms.app,
+      frequency: comms.appFreq,
     },
     {
       id: `${icao}-B-OUTER`,
@@ -157,6 +180,8 @@ export function buildSampleAirspace(airport: Airport): AirspaceVolume[] {
       ceilingLabel: `${topB.toLocaleString()}'`,
       polygon: sectorRingPolygon(lat, lon, 20, 30, 0, 360, 48),
       source: 'Sample',
+      controllingAgency: comms.app,
+      frequency: comms.appFreq,
     },
   ];
 
@@ -172,6 +197,8 @@ export function buildSampleAirspace(airport: Airport): AirspaceVolume[] {
     ceilingLabel: `${(base + 2500).toLocaleString()}'`,
     polygon: circlePolygon(satLat, satLon, 4.2, 32),
     source: 'Sample',
+    controllingAgency: `${icao} Satellite Tower`,
+    frequency: '118.4 MHz (sample)',
   });
 
   // Nearby Class C shelf
@@ -186,6 +213,8 @@ export function buildSampleAirspace(airport: Airport): AirspaceVolume[] {
     ceilingLabel: `${(base + 4000).toLocaleString()}'`,
     polygon: circlePolygon(cLat, cLon, 6, 36),
     source: 'Sample',
+    controllingAgency: 'Regional Approach',
+    frequency: '124.9 MHz (sample)',
   });
 
   // Class E transition area
@@ -200,6 +229,8 @@ export function buildSampleAirspace(airport: Airport): AirspaceVolume[] {
     ceilingLabel: `${(base + 4000).toLocaleString()}'`,
     polygon: circlePolygon(eLat, eLon, 5.5, 32),
     source: 'Sample',
+    controllingAgency: comms.app,
+    frequency: comms.appFreq,
   });
 
   // Special Use Airspace (MOA)
@@ -219,6 +250,8 @@ export function buildSampleAirspace(airport: Airport): AirspaceVolume[] {
       offsetLatLon(moaLat, moaLon, 5, 250),
     ],
     source: 'Sample',
+    controllingAgency: 'ARTCC Center',
+    frequency: '121.5 / Check Sectional',
   });
 
   // TFR / Restricted area
@@ -233,6 +266,8 @@ export function buildSampleAirspace(airport: Airport): AirspaceVolume[] {
     ceilingLabel: `${(base + 3000).toLocaleString()}'`,
     polygon: circlePolygon(tfrLat, tfrLon, 3.0, 32),
     source: 'Sample',
+    controllingAgency: comms.app,
+    frequency: comms.appFreq,
   });
 
   return volumes;

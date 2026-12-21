@@ -229,6 +229,8 @@ export function analyzeFlightConflicts(
           exitDistNm: sample.distNm,
           minAltFt: sample.altFt,
           maxAltFt: sample.altFt,
+          controllingAgency: vol.controllingAgency,
+          frequency: vol.frequency,
         });
       } else {
         existing.exitDistNm = sample.distNm;
