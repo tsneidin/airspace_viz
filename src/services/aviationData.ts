@@ -147,20 +147,58 @@ export async function fetchRunwaysForAirport(airport: Airport): Promise<Runway[]
   }
 }
 
-const KNOWN_APPROACH_FREQS: Record<string, string> = {
-  KORD: '119.0 / 125.0 MHz',
-  KDEN: '120.35 / 128.25 MHz',
-  KLAX: '124.3 / 125.2 MHz',
-  KJFK: '125.7 / 132.4 MHz',
-  KSFO: '120.9 / 134.5 MHz',
-  KSEA: '120.1 / 125.6 MHz',
-  KATL: '126.9 / 127.9 MHz',
-  KDFW: '119.87 / 124.3 MHz',
-  KBOS: '120.6 / 127.2 MHz',
-  KMIA: '119.45 / 124.85 MHz',
-  KPHX: '120.7 / 124.1 MHz',
-  KLAS: '118.4 / 125.0 MHz',
-};
+const KNOWN_APPROACH_FREQS: { match: string[]; agency: string; freq: string }[] = [
+  { match: ['CHICAGO', 'KORD', 'ORD', 'MDW'], agency: 'Chicago Approach', freq: '119.0 / 125.0 MHz' },
+  { match: ['DENVER', 'KDEN', 'DEN'], agency: 'Denver Approach', freq: '120.35 / 128.25 MHz' },
+  { match: ['LOS ANGELES', 'KLAX', 'LAX', 'SOCAL'], agency: 'SoCal Approach', freq: '124.3 / 125.2 MHz' },
+  { match: ['NEW YORK', 'KJFK', 'JFK', 'KLGA', 'KEWR'], agency: 'New York Approach', freq: '125.7 / 132.4 MHz' },
+  { match: ['SAN FRANCISCO', 'KSFO', 'SFO', 'NORCAL'], agency: 'NorCal Approach', freq: '120.9 / 134.5 MHz' },
+  { match: ['SEATTLE', 'KSEA', 'SEA'], agency: 'Seattle Approach', freq: '120.1 / 125.6 MHz' },
+  { match: ['ATLANTA', 'KATL', 'ATL'], agency: 'Atlanta Approach', freq: '126.9 / 127.9 MHz' },
+  { match: ['DALLAS', 'DFW', 'KDFW'], agency: 'Regional Approach', freq: '119.87 / 124.3 MHz' },
+  { match: ['BOSTON', 'KBOS', 'BOS'], agency: 'Boston Approach', freq: '120.6 / 127.2 MHz' },
+  { match: ['MIAMI', 'KMIA', 'MIA'], agency: 'Miami Approach', freq: '119.45 / 124.85 MHz' },
+  { match: ['PHOENIX', 'KPHX', 'PHX'], agency: 'Phoenix Approach', freq: '120.7 / 124.1 MHz' },
+  { match: ['LAS VEGAS', 'KLAS', 'LAS'], agency: 'Las Vegas Approach', freq: '118.4 / 125.0 MHz' },
+];
+
+function lookupAgencyAndFreq(
+  name: string,
+  cls: AirspaceClass,
+  isSua: boolean,
+  contAgent: unknown,
+  airport: Airport
+): { controllingAgency: string; frequency: string } {
+  const upperName = name.toUpperCase();
+  const apCity = airport.city.split(',')[0]?.trim().toUpperCase() || '';
+  const hit = KNOWN_APPROACH_FREQS.find(
+    (entry) =>
+      entry.match.some((m) => upperName.includes(m)) ||
+      (apCity && upperName.includes(apCity))
+  );
+  if (isSua) {
+    return {
+      controllingAgency: String(contAgent || hit?.agency || 'ARTCC Center').trim(),
+      frequency: hit?.freq ?? 'See Sectional / Chart Supp.',
+    };
+  }
+  if (cls === 'B' || cls === 'C') {
+    return {
+      controllingAgency: hit?.agency ?? `${name} Approach`,
+      frequency: hit?.freq ?? 'See Chart Supplement',
+    };
+  }
+  if (cls === 'D') {
+    return {
+      controllingAgency: `${name.replace(/\s+CLASS\s+D.*$/i, '')} Tower`,
+      frequency: 'See Chart Supplement',
+    };
+  }
+  return {
+    controllingAgency: hit?.agency ?? 'No ATC Req. (VFR) / Center',
+    frequency: hit?.freq ?? '121.5 / CTAF',
+  };
+}
 
 export async function fetchAirspaceForAirport(
   airport: Airport,
@@ -224,15 +262,13 @@ export async function fetchAirspaceForAirport(
         let ceilingFt = parseAltFt(p.UPPER_VAL, p.UPPER_UOM, 18000);
         if (ceilingFt <= floorFt) ceilingFt = floorFt + 2000;
         const name = String(p.NAME || `Class ${cls}`);
-        const controllingAgency = isSua
-          ? String(p.CONT_AGENT || 'ARTCC Center').trim()
-          : cls === 'D'
-            ? `${name} Tower`
-            : `${name} Approach`;
-        const frequency =
-          !isSua && (cls === 'B' || cls === 'C') && name.toUpperCase().includes(airport.icao.slice(1))
-            ? KNOWN_APPROACH_FREQS[airport.icao] ?? 'See Chart Supplement'
-            : 'See Sectional / Chart Supp.';
+        const { controllingAgency, frequency } = lookupAgencyAndFreq(
+          name,
+          cls,
+          isSua,
+          p.CONT_AGENT,
+          airport
+        );
         const rings = extractRings(feat.geometry);
         rings.forEach((ring, rIdx) => {
           if (ring.length < 3) return;

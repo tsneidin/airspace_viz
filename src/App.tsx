@@ -485,7 +485,7 @@ export default function App() {
         </main>
 
         {/* Right Sidebar: Proposed Flight Planner */}
-        <aside className="z-10 flex w-80 flex-col gap-3 overflow-y-auto border-l border-slate-800/90 bg-slate-950/90 p-3 backdrop-blur">
+        <aside className="z-10 flex w-96 flex-col gap-3 overflow-y-auto border-l border-slate-800/90 bg-slate-950/90 p-3 backdrop-blur">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-300">
               <Navigation className="h-3.5 w-3.5 text-yellow-400" />
@@ -671,37 +671,45 @@ export default function App() {
                 </span>
               </div>
             </div>
-            <div className="max-h-40 space-y-1.5 overflow-y-auto pr-1">
+            <div className="max-h-72 space-y-2 overflow-y-auto pr-1">
               {conflicts.length === 0 ? (
-                <div className="text-[11px] text-slate-500">
+                <div className="text-xs text-slate-500">
                   No airspace intersections detected along current route.
                 </div>
               ) : (
                 conflicts.map((c) => (
                   <div
                     key={c.airspaceId}
-                    className="rounded-md border border-slate-800 bg-slate-900/80 px-2.5 py-1.5 text-[11px]"
+                    className="rounded-lg border border-slate-700/80 bg-slate-900/90 p-3 text-xs"
                   >
-                    <div className="flex items-center justify-between font-medium text-slate-200">
-                      <span className="truncate">{c.airspaceName}</span>
+                    <div className="flex items-center justify-between gap-2 font-semibold text-slate-100">
+                      <span className="leading-snug">{c.airspaceName}</span>
                       <span
-                        className="ml-1.5 rounded px-1 py-0.5 text-[9px] font-bold text-slate-950"
+                        className="shrink-0 rounded px-1.5 py-0.5 text-[10px] font-bold text-slate-950"
                         style={{ backgroundColor: AIRSPACE_COLORS[c.airspaceClass] }}
                       >
                         {c.airspaceClass}
                       </span>
                     </div>
-                    <div className="mt-0.5 font-mono text-[10px] text-slate-400">
+                    <div className="mt-1 font-mono text-[11px] text-slate-400">
                       {c.entryDistNm.toFixed(1)}–{c.exitDistNm.toFixed(1)} NM ·{' '}
                       {Math.round(c.floorFt).toLocaleString()}&apos;–
-                      {Math.round(c.ceilingFt).toLocaleString()}&apos;
+                      {Math.round(c.ceilingFt).toLocaleString()}&apos; MSL
                     </div>
                     {(c.controllingAgency || c.frequency) && (
-                      <div className="mt-1 flex items-center justify-between gap-2 text-[10px] text-sky-300">
-                        <span className="truncate">{c.controllingAgency ?? 'ATC'}</span>
-                        <span className="shrink-0 font-mono text-amber-300">
-                          {c.frequency ?? 'See Chart'}
-                        </span>
+                      <div className="mt-2 space-y-1 border-t border-slate-800 pt-2 text-[11px]">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-slate-400">Agency</span>
+                          <span className="text-right font-medium text-sky-300">
+                            {c.controllingAgency ?? 'ATC'}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-slate-400">Freq</span>
+                          <span className="text-right font-mono font-semibold text-amber-300">
+                            {c.frequency ?? 'See Chart Supplement'}
+                          </span>
+                        </div>
                       </div>
                     )}
                   </div>
