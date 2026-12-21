@@ -1,5 +1,9 @@
 import { buildSampleAirspace, SAMPLE_AIRPORTS } from '../data/sampleAirports';
 import type { Airport, AirspaceClass, AirspaceVolume, Runway } from '../types/airspace';
+import {
+  loadOurAirportsFrequencies,
+  resolveOurAirportsFrequency,
+} from './frequencyService';
 
 const FAA_AIRPORTS_URL =
   'https://services6.arcgis.com/ssFJjBXIUyZDrSYZ/arcgis/rest/services/US_Airport/FeatureServer/0/query';
@@ -260,6 +264,7 @@ export async function fetchAirspaceForAirport(
         })}`,
         { signal: AbortSignal.timeout(6000) }
       ).catch(() => null),
+      loadOurAirportsFrequencies().catch(() => false),
     ]);
 
     if (!classRes.ok) {
@@ -279,13 +284,9 @@ export async function fetchAirspaceForAirport(
         let ceilingFt = parseAltFt(p.UPPER_VAL, p.UPPER_UOM, 18000);
         if (ceilingFt <= floorFt) ceilingFt = floorFt + 2000;
         const name = String(p.NAME || `Class ${cls}`);
-        const { controllingAgency, frequency } = lookupAgencyAndFreq(
-          name,
-          cls,
-          isSua,
-          p.CONT_AGENT,
-          airport
-        );
+        const { controllingAgency, frequency } =
+          resolveOurAirportsFrequency(name, cls, isSua, p.CONT_AGENT, airport) ??
+          lookupAgencyAndFreq(name, cls, isSua, p.CONT_AGENT, airport);
         const rings = extractRings(feat.geometry);
         rings.forEach((ring, rIdx) => {
           if (ring.length < 3) return;
