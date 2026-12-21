@@ -135,9 +135,11 @@ export default function App() {
 
   const activeAirspaces = useMemo(
     () =>
-      disregardMoa
-        ? airspaces.filter((v) => v.airspaceClass !== 'MOA')
-        : airspaces,
+      airspaces.filter(
+        (v) =>
+          v.airspaceClass !== 'E' &&
+          (!disregardMoa || v.airspaceClass !== 'MOA')
+      ),
     [airspaces, disregardMoa]
   );
 
