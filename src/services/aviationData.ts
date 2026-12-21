@@ -147,7 +147,20 @@ export async function fetchRunwaysForAirport(airport: Airport): Promise<Runway[]
   }
 }
 
+const KNOWN_TOWER_FREQS: { match: string[]; agency: string; freq: string }[] = [
+  { match: ['ANOKA', 'KANE', 'ANE'], agency: 'Anoka Tower', freq: '132.4 MHz' },
+  { match: ['CRYSTAL', 'KMIC', 'MIC'], agency: 'Crystal Tower', freq: '120.7 MHz' },
+  { match: ['FLYING CLOUD', 'KFCM', 'FCM'], agency: 'Flying Cloud Tower', freq: '125.2 MHz' },
+  { match: ['ST. PAUL', 'ST PAUL', 'KSTP', 'STP'], agency: 'St. Paul Tower', freq: '119.1 MHz' },
+  { match: ['DUPAGE', 'KDPA', 'DPA'], agency: 'DuPage Tower', freq: '120.9 MHz' },
+  { match: ['AURORA', 'KARR', 'ARR'], agency: 'Aurora Tower', freq: '120.6 MHz' },
+  { match: ['CHICAGO EXEC', 'KPWK', 'PWK', 'PALWAUKEE'], agency: 'Executive Tower', freq: '119.9 MHz' },
+  { match: ['WAUKEGAN', 'KUGN', 'UGN'], agency: 'Waukegan Tower', freq: '120.05 MHz' },
+  { match: ['GARY', 'KGYY', 'GYY'], agency: 'Gary Tower', freq: '125.6 MHz' },
+];
+
 const KNOWN_APPROACH_FREQS: { match: string[]; agency: string; freq: string }[] = [
+  { match: ['MINNEAPOLIS', 'KMSP', 'MSP'], agency: 'Minneapolis Approach', freq: '126.95 / 121.2 MHz' },
   { match: ['CHICAGO', 'KORD', 'ORD', 'MDW'], agency: 'Chicago Approach', freq: '119.0 / 125.0 MHz' },
   { match: ['DENVER', 'KDEN', 'DEN'], agency: 'Denver Approach', freq: '120.35 / 128.25 MHz' },
   { match: ['LOS ANGELES', 'KLAX', 'LAX', 'SOCAL'], agency: 'SoCal Approach', freq: '124.3 / 125.2 MHz' },
@@ -189,9 +202,13 @@ function lookupAgencyAndFreq(
     };
   }
   if (cls === 'D') {
+    const towerHit = KNOWN_TOWER_FREQS.find((t) =>
+      t.match.some((m) => upperName.includes(m))
+    );
     return {
-      controllingAgency: `${name.replace(/\s+CLASS\s+D.*$/i, '')} Tower`,
-      frequency: 'See Chart Supplement',
+      controllingAgency:
+        towerHit?.agency ?? `${name.replace(/\s+CLASS\s+D.*$/i, '')} Tower`,
+      frequency: towerHit?.freq ?? 'See Chart Supplement',
     };
   }
   return {
